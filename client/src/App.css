@@ -175,3 +175,22 @@ canvas {
 }
 .screenshare-view.local { border-color: #28a745; }
 .screenshare-view video { width: 100%; display: block; }
+
+.toolbar {
+    display: flex;
+    gap: 20px;
+    padding: 10px;
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+}
+
+.tool-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.tool-group button.active {
+    background: #007bff;
+    color: white;
+}

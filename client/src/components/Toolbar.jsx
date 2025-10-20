@@ -5,13 +5,68 @@ const Toolbar = ({ tool, setTool, color, setColor, lineWidth, setLineWidth, clea
     return (
         <div className="toolbar">
             <div className="tool-group">
-                <button className={tool === 'pencil' ? 'active' : ''} onClick={() => setTool('pencil')}>✏️ Pencil</button>
-                <button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')}>🧼 Eraser</button>
+                <button
+                    className={tool === 'select' ? 'active' : ''}
+                    onClick={() => setTool('select')}
+                    title="Select and move objects"
+                >
+                    ↖️ Select
+                </button>
+                <button
+                    className={tool === 'pencil' ? 'active' : ''}
+                    onClick={() => setTool('pencil')}
+                    title="Draw freehand"
+                >
+                    ✏️ Pencil
+                </button>
+                <button
+                    className={tool === 'eraser' ? 'active' : ''}
+                    onClick={() => setTool('eraser')}
+                    title="Erase drawing"
+                >
+                    🧼 Eraser
+                </button>
+            </div>
+
+            <div className="tool-group">
+                <button
+                    className={tool === 'rect' ? 'active' : ''}
+                    onClick={() => setTool('rect')}
+                    title="Draw rectangle"
+                >
+                    ⬜ Rectangle
+                </button>
+                <button
+                    className={tool === 'circle' ? 'active' : ''}
+                    onClick={() => setTool('circle')}
+                    title="Draw circle"
+                >
+                    ⭕ Circle
+                </button>
+                <button
+                    className={tool === 'line' ? 'active' : ''}
+                    onClick={() => setTool('line')}
+                    title="Draw line"
+                >
+                    📏 Line
+                </button>
+                <button
+                    className={tool === 'text' ? 'active' : ''}
+                    onClick={() => setTool('text')}
+                    title="Add text"
+                >
+                    🔤 Text
+                </button>
             </div>
 
             <div className="tool-group">
                 <label htmlFor="color">Color:</label>
-                <input type="color" id="color" value={color} onChange={(e) => setColor(e.target.value)} />
+                <input
+                    type="color"
+                    id="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                />
             </div>
 
             <div className="tool-group">
@@ -29,7 +84,10 @@ const Toolbar = ({ tool, setTool, color, setColor, lineWidth, setLineWidth, clea
 
             <div className="tool-group actions">
                 <button onClick={clearCanvas}>🗑️ Clear All</button>
-                <button onClick={toggleScreenshare} className={isSharing ? 'sharing' : ''}>
+                <button
+                    onClick={toggleScreenshare}
+                    className={isSharing ? 'sharing' : ''}
+                >
                     {isSharing ? '⏹️ Stop Sharing' : '🖥️ Share Screen'}
                 </button>
             </div>
