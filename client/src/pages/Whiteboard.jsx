@@ -2,7 +2,9 @@
 import React, { useEffect, useRef, useState, useContext } from 'react';
 import { useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import * as fabric from 'fabric';
+// ✅ CORRECT IMPORT FOR FABRIC v6
+import { Canvas, Rect, Circle, Line, IText, util } from 'fabric';
+
 import { AuthContext } from '../context/AuthContext';
 import Toolbar from '../components/Toolbar';
 import ScreenshareView from '../components/ScreenshareView';
@@ -28,81 +30,90 @@ const Whiteboard = () => {
 
     // --- Main Setup Effect ---
     useEffect(() => {
-        const canvas = new fabric.Canvas(canvasRef.current, {
-            width: window.innerWidth,
-            height: window.innerHeight,
-            backgroundColor: '#f8f9fa',
-        });
-        fabricRef.current = canvas;
+        if (!canvasRef.current) {
+            console.error('Canvas ref not found');
+            return;
+        }
 
-        const socket = io(SERVER_URL);
-        socketRef.current = socket;
-        socket.emit('joinRoom', { roomId, user });
-
-        // --- Socket Listeners ---
-        socket.on('roomState', ({ users, drawingHistory }) => {
-            loadCanvas(drawingHistory);
-        });
-
-        socket.on('userJoined', (newUser) => {
-            console.log(`${newUser.username} joined`);
-        });
-
-        socket.on('userLeft', (socketId) => {
-            setCursors(prev => {
-                const newCursors = { ...prev };
-                delete newCursors[socketId];
-                return newCursors;
+        try {
+            const canvas = new Canvas(canvasRef.current, {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                backgroundColor: '#f8f9fa',
             });
-            if (peerConnections.current[socketId]) {
-                peerConnections.current[socketId].close();
-                delete peerConnections.current[socketId];
-            }
-            setRemoteStreams(prev => {
-                const newStreams = {...prev};
-                delete newStreams[socketId];
-                return newStreams;
+            fabricRef.current = canvas;
+
+            const socket = io(SERVER_URL);
+            socketRef.current = socket;
+            socket.emit('joinRoom', { roomId, user });
+
+            // --- Socket Listeners ---
+            socket.on('roomState', ({ users, drawingHistory }) => {
+                loadCanvas(drawingHistory);
             });
-        });
 
-        socket.on('drawing', (object) => addObjectToCanvas(object));
-        socket.on('boardStateUpdate', (history) => loadCanvas(history));
-        socket.on('cursorMove', ({ socketId, ...cursorData }) => {
-            setCursors(prev => ({ ...prev, [socketId]: cursorData }));
-        });
+            socket.on('userJoined', (newUser) => {
+                console.log(`${newUser.username} joined`);
+            });
 
-        // --- WebRTC Signaling Listener ---
-        socket.on('webrtc-signal', async ({ from, signal }) => {
-            let pc = peerConnections.current[from];
-            if (!pc) {
-                pc = createPeerConnection(from);
-                peerConnections.current[from] = pc;
-            }
-            if (signal.sdp) {
-                await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-                if (signal.sdp.type === 'offer') {
-                    const answer = await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    socket.emit('webrtc-signal', { to: from, signal: { sdp: pc.localDescription } });
+            socket.on('userLeft', (socketId) => {
+                setCursors(prev => {
+                    const newCursors = { ...prev };
+                    delete newCursors[socketId];
+                    return newCursors;
+                });
+                if (peerConnections.current[socketId]) {
+                    peerConnections.current[socketId].close();
+                    delete peerConnections.current[socketId];
                 }
-            } else if (signal.candidate) {
-                try {
-                    await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-                } catch (e) {
-                    console.error('Error adding received ICE candidate', e);
+                setRemoteStreams(prev => {
+                    const newStreams = {...prev};
+                    delete newStreams[socketId];
+                    return newStreams;
+                });
+            });
+
+            socket.on('drawing', (object) => addObjectToCanvas(object));
+            socket.on('boardStateUpdate', (history) => loadCanvas(history));
+            socket.on('cursorMove', ({ socketId, ...cursorData }) => {
+                setCursors(prev => ({ ...prev, [socketId]: cursorData }));
+            });
+
+            // --- WebRTC Signaling Listener ---
+            socket.on('webrtc-signal', async ({ from, signal }) => {
+                let pc = peerConnections.current[from];
+                if (!pc) {
+                    pc = createPeerConnection(from);
+                    peerConnections.current[from] = pc;
                 }
-            }
-        });
+                if (signal.sdp) {
+                    await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+                    if (signal.sdp.type === 'offer') {
+                        const answer = await pc.createAnswer();
+                        await pc.setLocalDescription(answer);
+                        socket.emit('webrtc-signal', { to: from, signal: { sdp: pc.localDescription } });
+                    }
+                } else if (signal.candidate) {
+                    try {
+                        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+                    } catch (e) {
+                        console.error('Error adding received ICE candidate', e);
+                    }
+                }
+            });
 
-        setupFabricListeners(canvas, socket);
-        window.addEventListener('resize', handleResize);
+            setupFabricListeners(canvas, socket);
+            window.addEventListener('resize', handleResize);
 
-        return () => {
-            socket.disconnect();
-            canvas.dispose();
-            window.removeEventListener('resize', handleResize);
-            Object.values(peerConnections.current).forEach(pc => pc.close());
-        };
+            return () => {
+                socket.disconnect();
+                canvas.dispose();
+                window.removeEventListener('resize', handleResize);
+                Object.values(peerConnections.current).forEach(pc => pc.close());
+            };
+        } catch (error) {
+            console.error('Error initializing Fabric canvas:', error);
+        }
     }, [roomId, user]);
 
     // --- Tool/Brush Update Effect ---
@@ -120,7 +131,7 @@ const Whiteboard = () => {
     }, [tool, color, lineWidth]);
 
     const loadCanvas = (history) => {
-        if (fabricRef.current) {
+        if (fabricRef.current && history) {
             fabricRef.current.loadFromJSON({ objects: history }, () => {
                 fabricRef.current.renderAll();
             });
@@ -128,9 +139,11 @@ const Whiteboard = () => {
     };
 
     const addObjectToCanvas = (objData) => {
-        if (fabricRef.current) {
-            fabric.util.enlivenObjects([objData], ([obj]) => {
-                fabricRef.current.add(obj);
+        if (fabricRef.current && objData) {
+            util.enlivenObjects([objData]).then(([obj]) => {
+                if (obj) {
+                    fabricRef.current.add(obj);
+                }
             });
         }
     };
@@ -145,49 +158,74 @@ const Whiteboard = () => {
             origY = pointer.y;
 
             if (tool === 'text' && !canvas.isDrawingMode) {
-                const text = new fabric.IText('Type here', { left: origX, top: origY, fill: color, fontSize: 20 });
+                const text = new IText('Type here', {
+                    left: origX,
+                    top: origY,
+                    fill: color,
+                    fontSize: 20
+                });
                 canvas.add(text);
                 canvas.setActiveObject(text);
                 text.enterEditing();
-                text.on('editing:exited', () => socket.emit('drawing', { roomId, object: text.toObject() }));
+                text.on('editing:exited', () => {
+                    socket.emit('drawing', { roomId, object: text.toObject() });
+                });
                 setTool('select');
             } else if (['rect', 'circle', 'line'].includes(tool)) {
                 canvas.isDrawingMode = false;
-                const commonOptions = { left: origX, top: origY, fill: 'transparent', stroke: color, strokeWidth: lineWidth };
+                const commonOptions = {
+                    left: origX,
+                    top: origY,
+                    fill: 'transparent',
+                    stroke: color,
+                    strokeWidth: lineWidth
+                };
+
                 switch (tool) {
                     case 'rect':
-                        shape = new fabric.Rect({ ...commonOptions, width: 0, height: 0 });
+                        shape = new Rect({ ...commonOptions, width: 0, height: 0 });
                         break;
                     case 'circle':
-                        shape = new fabric.Circle({ ...commonOptions, radius: 0 });
+                        shape = new Circle({ ...commonOptions, radius: 0 });
                         break;
                     case 'line':
-                        shape = new fabric.Line([origX, origY, origX, origY], { stroke: color, strokeWidth: lineWidth });
+                        shape = new Line([origX, origY, origX, origY], {
+                            stroke: color,
+                            strokeWidth: lineWidth
+                        });
                         break;
-                    default: break;
+                    default:
+                        break;
                 }
-                canvas.add(shape);
+                if (shape) {
+                    canvas.add(shape);
+                }
             }
         });
 
         canvas.on('mouse:move', (o) => {
-            socket.emit('cursorMove', { roomId, user, position: canvas.getPointer(o.e) });
-            if (!isDown || !shape) return;
             const pointer = canvas.getPointer(o.e);
+            socket.emit('cursorMove', { roomId, user, position: pointer });
+
+            if (!isDown || !shape) return;
 
             switch (tool) {
                 case 'rect':
-                    shape.set({ width: Math.abs(origX - pointer.x), height: Math.abs(origY - pointer.y) });
-                    if(origX > pointer.x) shape.set({ left: pointer.x });
-                    if(origY > pointer.y) shape.set({ top: pointer.y });
+                    const width = Math.abs(origX - pointer.x);
+                    const height = Math.abs(origY - pointer.y);
+                    shape.set({ width, height });
+                    if (origX > pointer.x) shape.set({ left: pointer.x });
+                    if (origY > pointer.y) shape.set({ top: pointer.y });
                     break;
                 case 'circle':
-                    shape.set({ radius: Math.sqrt(Math.pow(origX - pointer.x, 2) + Math.pow(origY - pointer.y, 2)) / 2 });
+                    const radius = Math.sqrt(Math.pow(origX - pointer.x, 2) + Math.pow(origY - pointer.y, 2)) / 2;
+                    shape.set({ radius });
                     break;
                 case 'line':
                     shape.set({ x2: pointer.x, y2: pointer.y });
                     break;
-                default: break;
+                default:
+                    break;
             }
             canvas.renderAll();
         });
@@ -247,7 +285,10 @@ const Whiteboard = () => {
 
     const handleResize = () => {
         if (fabricRef.current) {
-            fabricRef.current.setDimensions({ width: window.innerWidth, height: window.innerHeight });
+            fabricRef.current.setDimensions({
+                width: window.innerWidth,
+                height: window.innerHeight
+            });
         }
     };
 
@@ -261,14 +302,23 @@ const Whiteboard = () => {
         const pc = new RTCPeerConnection({
             iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
         });
+
         pc.onicecandidate = (event) => {
             if (event.candidate && socketRef.current) {
-                socketRef.current.emit('webrtc-signal', { to: targetSocketId, signal: { candidate: event.candidate } });
+                socketRef.current.emit('webrtc-signal', {
+                    to: targetSocketId,
+                    signal: { candidate: event.candidate }
+                });
             }
         };
+
         pc.ontrack = (event) => {
-            setRemoteStreams(prev => ({ ...prev, [targetSocketId]: event.streams[0] }));
+            setRemoteStreams(prev => ({
+                ...prev,
+                [targetSocketId]: event.streams[0]
+            }));
         };
+
         return pc;
     };
 
@@ -288,6 +338,7 @@ const Whiteboard = () => {
                 setRemoteStreams(prev => ({...prev, 'local': stream}));
 
                 const otherUserSocketIds = Object.keys(cursors).filter(id => id !== socketRef.current.id);
+
                 for (const socketId of otherUserSocketIds) {
                     const pc = createPeerConnection(socketId);
                     stream.getTracks().forEach(track => pc.addTrack(track, stream));
@@ -295,8 +346,12 @@ const Whiteboard = () => {
 
                     const offer = await pc.createOffer();
                     await pc.setLocalDescription(offer);
+
                     if (socketRef.current) {
-                        socketRef.current.emit('webrtc-signal', { to: socketId, signal: { sdp: pc.localDescription } });
+                        socketRef.current.emit('webrtc-signal', {
+                            to: socketId,
+                            signal: { sdp: pc.localDescription }
+                        });
                     }
                 }
             } catch (err) {
@@ -308,23 +363,38 @@ const Whiteboard = () => {
     return (
         <div className="whiteboard-page">
             <Toolbar
-                tool={tool} setTool={setTool}
-                color={color} setColor={setColor}
-                lineWidth={lineWidth} setLineWidth={setLineWidth}
+                tool={tool}
+                setTool={setTool}
+                color={color}
+                setColor={setColor}
+                lineWidth={lineWidth}
+                setLineWidth={setLineWidth}
                 undo={() => handleAction('undo')}
                 redo={() => handleAction('redo')}
                 clearCanvas={() => handleAction('clearBoard')}
                 toggleScreenshare={toggleScreenshare}
                 isSharing={!!isSharing}
             />
-            {Object.values(cursors).map(c => c && c.id && <UserCursor key={c.id} cursor={c} />)}
+            {Object.values(cursors).map(c => c && c.id && (
+                <UserCursor key={c.id} cursor={c} />
+            ))}
             <canvas ref={canvasRef} />
             <div className="stream-views">
                 {Object.entries(remoteStreams).map(([id, stream]) => (
-                    <ScreenshareView key={id} stream={stream} isLocal={id === 'local'} />
+                    <ScreenshareView
+                        key={id}
+                        stream={stream}
+                        isLocal={id === 'local'}
+                    />
                 ))}
             </div>
-            {socketRef.current && user && <Chat socket={socketRef.current} roomId={roomId} user={user} />}
+            {socketRef.current && user && (
+                <Chat
+                    socket={socketRef.current}
+                    roomId={roomId}
+                    user={user}
+                />
+            )}
         </div>
     );
 };
